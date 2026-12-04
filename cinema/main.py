@@ -2,14 +2,35 @@ import datetime
 
 from flask import Blueprint, render_template, request, abort, redirect, url_for, flash
 from flask_login import login_required, current_user
+from sqlalchemy.exc import IntegrityError
 
 from cinema import db, model
 
 bp = Blueprint("main", __name__)
 
-ROWS = "ABCDEFGH"
-SEATS_PER_ROW = 12
-VALID_SEATS = {f"{r}{n}" for r in ROWS for n in range(1, SEATS_PER_ROW + 1)}
+
+def screen_seat_grid(capacity: int):
+    """Build row/column seat layout matching the screen's configured capacity."""
+    capacity = max(1, int(capacity or 1))
+    cols = 10
+    for candidate in (12, 10, 8, 6):
+        if capacity % candidate == 0 and capacity // candidate <= 16:
+            cols = candidate
+            break
+
+    seat_rows = []
+    valid_seats = set()
+    remaining = capacity
+    idx = 0
+    while remaining > 0:
+        row_label = chr(ord("A") + idx) if idx < 26 else f"R{idx + 1}"
+        count = min(cols, remaining)
+        seat_rows.append((row_label, count, cols // 2))
+        for n in range(1, count + 1):
+            valid_seats.add(f"{row_label}{n}")
+        remaining -= count
+        idx += 1
+    return seat_rows, valid_seats
 
 
 def format_day_label(d):
@@ -41,10 +62,8 @@ def get_day_multiplier(d):
 
 
 def occupied_seats_for(showtime_id):
-    query = (
-        db.select(model.BookingSeat.seat)
-        .join(model.Booking)
-        .where(model.Booking.showtime_id == showtime_id)
+    query = db.select(model.BookingSeat.seat).where(
+        model.BookingSeat.showtime_id == showtime_id
     )
     return db.session.execute(query).scalars().all()
 
@@ -220,6 +239,7 @@ def seats(showtime_id):
     packages, foods, drinks = get_active_menu_sections()
     is_past = showtime.show_time <= datetime.datetime.now()
     is_manager = current_user.is_authenticated and current_user.is_manager
+    seat_rows, _ = screen_seat_grid(showtime.screen.capacity)
 
     return render_template(
         "main/seats.html",
@@ -230,8 +250,7 @@ def seats(showtime_id):
         packages=packages,
         foods=foods,
         drinks=drinks,
-        rows=ROWS,
-        seats_per_row=SEATS_PER_ROW,
+        seat_rows=seat_rows,
         occupied=occupied_seats_for(showtime_id),
         is_past=is_past,
         is_manager=is_manager,
@@ -245,7 +264,7 @@ def bookings():
         abort(403)
 
     if request.method == "POST":
-        chosen_seats = request.form.getlist("seats")
+        chosen_seats = list(dict.fromkeys(request.form.getlist("seats")))
         showtime_id = request.form.get("showtime_id", type=int)
         showtime = db.session.get(model.Showtime, showtime_id) if showtime_id else None
 
@@ -257,9 +276,10 @@ def bookings():
             flash("Please choose at least one seat.")
             return redirect(url_for("main.seats", showtime_id=showtime.id))
 
+        _, valid_seats = screen_seat_grid(showtime.screen.capacity)
         taken = set(occupied_seats_for(showtime.id))
         for seat in chosen_seats:
-            if seat not in VALID_SEATS or seat in taken:
+            if seat not in valid_seats or seat in taken:
                 abort(400)
 
         active_packages = db.session.execute(
@@ -329,9 +349,14 @@ def bookings():
             )
 
         for seat in chosen_seats:
-            db.session.add(model.BookingSeat(booking=booking, seat=seat))
+            db.session.add(model.BookingSeat(booking=booking, showtime_id=showtime.id, seat=seat))
 
-        db.session.commit()
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            flash("One or more selected seats were just booked by another customer. Please choose again.")
+            return redirect(url_for("main.seats", showtime_id=showtime.id))
         return redirect(url_for("main.bookings"))
 
     query = (

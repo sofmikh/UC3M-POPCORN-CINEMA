@@ -1,7 +1,7 @@
 import datetime
 from typing import List, Optional
 import flask_login
-from sqlalchemy import String, Integer, Float, DateTime, ForeignKey, LargeBinary, Boolean
+from sqlalchemy import String, Integer, Float, DateTime, ForeignKey, LargeBinary, Boolean, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 from . import db
@@ -157,9 +157,13 @@ class BookingPackage(db.Model):
 
 class BookingSeat(db.Model):
     __tablename__ = "booking_seats"
+    __table_args__ = (
+        UniqueConstraint("showtime_id", "seat", name="uq_showtime_seat"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     booking_id: Mapped[int] = mapped_column(ForeignKey("bookings.id"))
+    showtime_id: Mapped[int] = mapped_column(ForeignKey("showtimes.id"))
     seat: Mapped[str] = mapped_column(String(8))
 
     booking: Mapped["Booking"] = relationship(back_populates="seats")

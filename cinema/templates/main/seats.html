@@ -31,17 +31,17 @@
                         <div class="screen" aria-hidden="true"></div>
                         <p class="screen-label">screen</p>
 
-                        {% for row in rows %}
+                        {% for row, row_count, aisle_after in seat_rows %}
                         <div class="seat-row">
                             <span class="row-letter">{{ row }}</span>
-                            {% for n in range(1, seats_per_row + 1) %}
+                            {% for n in range(1, row_count + 1) %}
                                 {% set seat_id = row ~ n %}
                                 <input type="checkbox" name="seats" value="{{ seat_id }}" id="seat-{{ seat_id }}" class="seat-input"
                                        {% if seat_id in occupied or is_manager or is_past %}disabled{% endif %}>
                                 <label for="seat-{{ seat_id }}" class="seat" title="{{ seat_id }}">
                                     <span class="sr-only">Row {{ row }} seat {{ n }}{% if seat_id in occupied %} (taken){% endif %}</span>
                                 </label>
-                                {% if n == seats_per_row // 2 %}<span class="aisle"></span>{% endif %}
+                                {% if n == aisle_after and n < row_count %}<span class="aisle"></span>{% endif %}
                             {% endfor %}
                             <span class="row-letter">{{ row }}</span>
                         </div>
@@ -128,7 +128,7 @@
                     <dl class="summary-data">
                         <div><dt>day</dt><dd>{{ day_label }}{% if day_pricing %} ({{ day_pricing }}){% endif %}</dd></div>
                         <div><dt>time</dt><dd>{{ showtime.show_time.strftime('%H:%M') }}</dd></div>
-                        <div><dt>screen</dt><dd>{{ showtime.screen.name }}{% if 'VIP' in showtime.screen.name %} · Recliner seats{% endif %}</dd></div>
+                        <div><dt>screen</dt><dd>{{ showtime.screen.name }} ({{ showtime.screen.capacity }} seats){% if 'VIP' in showtime.screen.name %} · Recliner seats{% endif %}</dd></div>
                         <div><dt>price</dt><dd>{{ "%.2f"|format(showtime.price) }} €</dd></div>
                     </dl>
                 </div>
