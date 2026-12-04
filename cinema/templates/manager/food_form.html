@@ -1,12 +1,12 @@
 {% extends 'base.html' %}
 
-{% block title %}Add Food or Drink · Popcorn Cinema{% endblock %}
+{% block title %}{{ 'Edit' if item else 'Add' }} Food or Drink · Popcorn Cinema{% endblock %}
 
 {% block content %}
     <a href="{{ url_for('manager.food') }}" class="back-link">← back to food &amp; drinks</a>
 
     <div class="form-card">
-        <h1 class="page-title">Add item.</h1>
+        <h1 class="page-title">{{ 'Edit item.' if item else 'Add item.' }}</h1>
 
         {% with messages = get_flashed_messages() %}
             {% for message in messages %}
@@ -18,25 +18,25 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
             <label>Name
-                <input type="text" name="name" placeholder="e.g. Caramel Popcorn" required>
+                <input type="text" name="name" value="{{ item.name if item else '' }}" placeholder="e.g. Caramel Popcorn" required>
             </label>
 
             <label>Category
                 <select name="category" required>
-                    <option value="food">Food &amp; Snacks</option>
-                    <option value="drink">Drinks</option>
+                    <option value="food" {% if item and item.category == 'food' %}selected{% endif %}>Food &amp; Snacks</option>
+                    <option value="drink" {% if item and item.category == 'drink' %}selected{% endif %}>Drinks</option>
                 </select>
             </label>
 
             <label>Price (€)
-                <input type="number" name="price" step="0.10" min="0.50" placeholder="4.50" required>
+                <input type="number" name="price" step="0.10" min="0.50" value="{{ '%.2f'|format(item.price) if item else '' }}" placeholder="4.50" required>
             </label>
 
             <label>Description
-                <textarea name="description" rows="3" placeholder="Short description..."></textarea>
+                <textarea name="description" rows="3" placeholder="Short description...">{{ item.description if item else '' }}</textarea>
             </label>
 
-            <button type="submit" class="btn-primary">Save product →</button>
+            <button type="submit" class="btn-primary">{{ 'Save changes →' if item else 'Save product →' }}</button>
         </form>
     </div>
 {% endblock %}

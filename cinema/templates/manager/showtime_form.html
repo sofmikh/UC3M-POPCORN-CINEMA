@@ -105,7 +105,10 @@
                         btn.setAttribute('data-id', m.id);
                         btn.setAttribute('data-title', m.title);
                         btn.setAttribute('data-duration', m.duration);
-                        btn.innerHTML = '<strong>' + m.title + '</strong> (' + m.duration + ' min · ' + m.genre + ')';
+                        const titleEl = document.createElement('strong');
+                        titleEl.textContent = m.title;
+                        btn.appendChild(titleEl);
+                        btn.appendChild(document.createTextNode(' (' + m.duration + ' min · ' + m.genre + ')'));
                         resultsBox.appendChild(btn);
                     });
                     bindPickButtons();
