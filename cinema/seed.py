@@ -10,7 +10,16 @@ def _read_poster(filename):
     path = os.path.join(posters_dir, filename)
     if os.path.exists(path):
         with open(path, "rb") as f:
-            return f.read(), "image/jpeg"
+            data = f.read()
+        if data.startswith(b"\x89PNG\r\n\x1a\n"):
+            mime = "image/png"
+        elif data[:6] in (b"GIF87a", b"GIF89a"):
+            mime = "image/gif"
+        elif len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            mime = "image/webp"
+        else:
+            mime = "image/jpeg"
+        return data, mime
     return None, None
 
 
@@ -65,11 +74,20 @@ def seed_movies():
     screen1 = model.Screen(name="Screen 1", capacity=96)
     screen2 = model.Screen(name="Screen 2 (VIP)", capacity=60)
     screen3 = model.Screen(name="Screen 3", capacity=80)
-    db.session.add_all([screen1, screen2, screen3])
+    screen4 = model.Screen(name="Screen 4", capacity=72)
+    screen5 = model.Screen(name="Screen 5 (VIP)", capacity=48)
+    db.session.add_all([screen1, screen2, screen3, screen4, screen5])
 
     love_data, love_mime = _read_poster("love_hypothesis.jpg")
     bola_data, bola_mime = _read_poster("la_bola_negra.jpg")
     barbie_data, barbie_mime = _read_poster("barbie.jpg")
+    swan_data, swan_mime = _read_poster("black_swan.jpeg")
+    divergent_data, divergent_mime = _read_poster("divergent.jpeg")
+    mamma_data, mamma_mime = _read_poster("mamma_mia.jpeg")
+    mean_data, mean_mime = _read_poster("mean_girls.jpeg")
+    pretty_data, pretty_mime = _read_poster("pretty_woman.jpeg")
+    tomb_data, tomb_mime = _read_poster("tomb_raider.jpg")
+    white_data, white_mime = _read_poster("white_chicks.jpeg")
 
     love = model.Movie(
         title="The Love Hypothesis",
@@ -98,6 +116,69 @@ def seed_movies():
         poster_data=barbie_data,
         poster_mime_type=barbie_mime,
     )
+    black_swan = model.Movie(
+        title="Black Swan",
+        genre="Psychological Thriller / Drama",
+        duration=108,
+        age_rating="+16",
+        synopsis="A committed ballerina wins the lead role in Swan Lake, but intense rivalry and pressure push her dangerously close to losing her grip on reality.",
+        poster_data=swan_data,
+        poster_mime_type=swan_mime,
+    )
+    divergent = model.Movie(
+        title="Divergent",
+        genre="Sci-Fi / Action / Adventure",
+        duration=139,
+        age_rating="+12",
+        synopsis="In a futuristic city divided into five strict factions, Tris discovers she is Divergent and must survive a brutal initiation to uncover a conspiracy.",
+        poster_data=divergent_data,
+        poster_mime_type=divergent_mime,
+    )
+    mamma_mia = model.Movie(
+        title="Mamma Mia!",
+        genre="Musical / Romantic Comedy",
+        duration=108,
+        age_rating="All",
+        synopsis="Set on a sunlit Greek island, a bride-to-be secretly invites three men from her mother's past to her wedding to find out who her real father is.",
+        poster_data=mamma_data,
+        poster_mime_type=mamma_mime,
+    )
+    mean_girls = model.Movie(
+        title="Mean Girls",
+        genre="Teen Comedy",
+        duration=97,
+        age_rating="+12",
+        synopsis="After years of homeschooling, Cady enters an American high school and gets pulled into the ruthless social hierarchy of the Plastics.",
+        poster_data=mean_data,
+        poster_mime_type=mean_mime,
+    )
+    pretty_woman = model.Movie(
+        title="Pretty Woman",
+        genre="Romance / Comedy",
+        duration=119,
+        age_rating="+12",
+        synopsis="A wealthy corporate raider hires a sharp-witted Hollywood escort to accompany him to social events, and an unexpected romance develops between them.",
+        poster_data=pretty_data,
+        poster_mime_type=pretty_mime,
+    )
+    tomb_raider = model.Movie(
+        title="Tomb Raider",
+        genre="Action / Adventure",
+        duration=118,
+        age_rating="+12",
+        synopsis="Determined to solve the mystery of her father's disappearance, Lara Croft embarks on a perilous expedition to a mythical island tomb.",
+        poster_data=tomb_data,
+        poster_mime_type=tomb_mime,
+    )
+    white_chicks = model.Movie(
+        title="White Chicks",
+        genre="Comedy / Crime",
+        duration=109,
+        age_rating="+12",
+        synopsis="Two disgraced FBI agents go undercover as spoiled hotel heiresses in the Hamptons to foil a high-profile kidnapping plot.",
+        poster_data=white_data,
+        poster_mime_type=white_mime,
+    )
     # Past movie with only historical showtimes (hidden from main page)
     classic = model.Movie(
         title="Cinema Paradiso (Classic Archive)",
@@ -108,36 +189,36 @@ def seed_movies():
         poster_data=None,
         poster_mime_type=None,
     )
-    db.session.add_all([love, bola, barbie, classic])
+    active_movies = [
+        love,
+        bola,
+        barbie,
+        black_swan,
+        divergent,
+        mamma_mia,
+        mean_girls,
+        pretty_woman,
+        tomb_raider,
+        white_chicks,
+    ]
+    db.session.add_all(active_movies + [classic])
 
     def day_at(days_offset, hour, minute):
         base = datetime.datetime.now().replace(hour=hour, minute=minute, second=0, microsecond=0)
         return base + datetime.timedelta(days=days_offset)
 
-    # Upcoming 5 days for active movies (base prices: 8.00 standard, 10.00 VIP)
-    schedule = {
-        love: [
-            [(screen1, 16, 30, 8.00), (screen2, 19, 15, 10.00), (screen1, 21, 45, 8.00)],
-            [(screen1, 15, 45, 8.00), (screen2, 18, 30, 10.00), (screen1, 21, 15, 8.00), (screen2, 23, 10, 10.00)],
-            [(screen1, 16, 0, 8.00), (screen2, 19, 0, 10.00), (screen1, 22, 0, 8.00)],
-            [(screen1, 17, 15, 8.00), (screen2, 20, 0, 10.00), (screen1, 22, 30, 8.00)],
-            [(screen1, 16, 30, 8.00), (screen2, 19, 30, 10.00), (screen1, 21, 45, 8.00)],
-        ],
-        bola: [
-            [(screen1, 19, 0, 8.00), (screen2, 21, 45, 10.00), (screen3, 22, 50, 8.00)],
-            [(screen3, 17, 30, 8.00), (screen2, 20, 45, 10.00), (screen3, 22, 45, 8.00)],
-            [(screen2, 16, 30, 10.00), (screen1, 19, 15, 8.00), (screen2, 21, 30, 10.00)],
-            [(screen3, 16, 45, 8.00), (screen1, 19, 45, 8.00), (screen2, 22, 30, 10.00)],
-            [(screen3, 19, 0, 8.00), (screen1, 21, 45, 8.00), (screen2, 22, 15, 10.00)],
-        ],
-        barbie: [
-            [(screen3, 16, 0, 8.00), (screen3, 17, 45, 8.00), (screen3, 19, 30, 8.00)],
-            [(screen3, 12, 0, 8.00), (screen3, 15, 30, 8.00), (screen2, 16, 30, 10.00)],
-            [(screen3, 12, 15, 8.00), (screen3, 16, 0, 8.00), (screen3, 18, 15, 8.00)],
-            [(screen3, 14, 30, 8.00), (screen2, 17, 30, 10.00), (screen3, 19, 45, 8.00)],
-            [(screen3, 12, 0, 8.00), (screen3, 16, 15, 8.00), (screen2, 17, 0, 10.00)],
-        ],
-    }
+    # 5 screens × 4 non-overlapping 3-hour blocks/day across 5 days (max duration 139m + 20m buffer = 159m < 180m)
+    screen_blocks = [
+        (screen1, 8.00, [(12, 0), (15, 0), (18, 0), (21, 0)]),
+        (screen2, 10.00, [(12, 30), (15, 30), (18, 30), (21, 30)]),
+        (screen3, 8.00, [(12, 15), (15, 15), (18, 15), (21, 15)]),
+        (screen4, 8.00, [(12, 45), (15, 45), (18, 45), (21, 45)]),
+        (screen5, 10.00, [(13, 0), (16, 0), (19, 0), (22, 0)]),
+    ]
+    daily_slots = []
+    for screen, base_price, times in screen_blocks:
+        for hour, minute in times:
+            daily_slots.append((screen, hour, minute, base_price))
 
     ticket_prices = {
         tp.day_of_week: tp.multiplier
@@ -145,19 +226,20 @@ def seed_movies():
     }
 
     created_showtimes = []
-    for movie, days_list in schedule.items():
-        for day_offset, slots in enumerate(days_list):
-            for screen, hour, minute, base_price in slots:
-                dt = day_at(day_offset, hour, minute)
-                mult = ticket_prices.get(dt.weekday(), 1.0)
-                st = model.Showtime(
-                    movie=movie,
-                    screen=screen,
-                    show_time=dt,
-                    price=round(base_price * mult, 2),
-                )
-                db.session.add(st)
-                created_showtimes.append(st)
+    num_movies = len(active_movies)
+    for day_offset in range(5):
+        for slot_idx, (screen, hour, minute, base_price) in enumerate(daily_slots):
+            movie = active_movies[(slot_idx + day_offset * 3) % num_movies]
+            dt = day_at(day_offset, hour, minute)
+            mult = ticket_prices.get(dt.weekday(), 1.0)
+            st = model.Showtime(
+                movie=movie,
+                screen=screen,
+                show_time=dt,
+                price=round(base_price * mult, 2),
+            )
+            db.session.add(st)
+            created_showtimes.append(st)
 
     # Past showtime (to verify historical bookings and future-only filtering)
     past_st = model.Showtime(
@@ -364,8 +446,8 @@ def seed_sample_bookings(customer, showtime_info, food_info):
             price_per_unit=food_info["slushie"].price,
         )
     )
-    db.session.add(model.BookingSeat(booking=upcoming_booking, seat="D5"))
-    db.session.add(model.BookingSeat(booking=upcoming_booking, seat="D6"))
+    db.session.add(model.BookingSeat(booking=upcoming_booking, showtime_id=future_st.id, seat="D5"))
+    db.session.add(model.BookingSeat(booking=upcoming_booking, showtime_id=future_st.id, seat="D6"))
 
     # Past booking using retired package & retired snack (demonstrating why rows must not be deleted)
     past_booking = model.Booking(
@@ -393,8 +475,8 @@ def seed_sample_bookings(customer, showtime_info, food_info):
             price_per_unit=food_info["retired_snack"].price,
         )
     )
-    db.session.add(model.BookingSeat(booking=past_booking, seat="E4"))
-    db.session.add(model.BookingSeat(booking=past_booking, seat="E5"))
+    db.session.add(model.BookingSeat(booking=past_booking, showtime_id=past_st.id, seat="E4"))
+    db.session.add(model.BookingSeat(booking=past_booking, showtime_id=past_st.id, seat="E5"))
     db.session.commit()
 
 

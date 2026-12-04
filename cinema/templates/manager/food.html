@@ -28,12 +28,15 @@
                 <div class="combo-desc">{{ item.description }} · {{ "%.2f"|format(item.price) }} €</div>
             </div>
 
-            <form action="{{ url_for('manager.toggle_food', item_id=item.id) }}" method="post">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="time-pill">
-                    {{ 'Retire' if item.is_active else 'Reactivate' }}
-                </button>
-            </form>
+            <div class="search-form">
+                <a href="{{ url_for('manager.edit_food', item_id=item.id) }}" class="time-pill">Edit</a>
+                <form action="{{ url_for('manager.toggle_food', item_id=item.id) }}" method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="time-pill">
+                        {{ 'Retire' if item.is_active else 'Reactivate' }}
+                    </button>
+                </form>
+            </div>
         </div>
         {% else %}
         <p>No food or drink items yet.</p>
