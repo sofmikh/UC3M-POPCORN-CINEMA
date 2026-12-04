@@ -364,8 +364,8 @@ def seed_sample_bookings(customer, showtime_info, food_info):
             price_per_unit=food_info["slushie"].price,
         )
     )
-    db.session.add(model.BookingSeat(booking=upcoming_booking, seat="D5"))
-    db.session.add(model.BookingSeat(booking=upcoming_booking, seat="D6"))
+    db.session.add(model.BookingSeat(booking=upcoming_booking, showtime_id=future_st.id, seat="D5"))
+    db.session.add(model.BookingSeat(booking=upcoming_booking, showtime_id=future_st.id, seat="D6"))
 
     # Past booking using retired package & retired snack (demonstrating why rows must not be deleted)
     past_booking = model.Booking(
@@ -393,8 +393,8 @@ def seed_sample_bookings(customer, showtime_info, food_info):
             price_per_unit=food_info["retired_snack"].price,
         )
     )
-    db.session.add(model.BookingSeat(booking=past_booking, seat="E4"))
-    db.session.add(model.BookingSeat(booking=past_booking, seat="E5"))
+    db.session.add(model.BookingSeat(booking=past_booking, showtime_id=past_st.id, seat="E4"))
+    db.session.add(model.BookingSeat(booking=past_booking, showtime_id=past_st.id, seat="E5"))
     db.session.commit()
 
 

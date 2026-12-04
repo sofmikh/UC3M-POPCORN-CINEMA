@@ -35,12 +35,15 @@
                 {% endif %}
             </div>
 
-            <form action="{{ url_for('manager.toggle_package', pkg_id=pkg.id) }}" method="post">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="time-pill">
-                    {{ 'Retire' if pkg.is_active else 'Reactivate' }}
-                </button>
-            </form>
+            <div class="search-form">
+                <a href="{{ url_for('manager.edit_package', pkg_id=pkg.id) }}" class="time-pill">Edit</a>
+                <form action="{{ url_for('manager.toggle_package', pkg_id=pkg.id) }}" method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="time-pill">
+                        {{ 'Retire' if pkg.is_active else 'Reactivate' }}
+                    </button>
+                </form>
+            </div>
         </div>
         {% else %}
         <p>No packages created yet.</p>

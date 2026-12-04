@@ -2,8 +2,8 @@
     <a href="{{ url_for('manager.dashboard') }}" class="day-pill {{ 'active' if request.endpoint == 'manager.dashboard' }}">Overview</a>
     <a href="{{ url_for('manager.movies') }}" class="day-pill {{ 'active' if request.endpoint in ('manager.movies', 'manager.new_movie', 'manager.edit_movie') }}">Movies</a>
     <a href="{{ url_for('manager.showtimes') }}" class="day-pill {{ 'active' if request.endpoint in ('manager.showtimes', 'manager.new_showtime') }}">Showtimes</a>
-    <a href="{{ url_for('manager.food') }}" class="day-pill {{ 'active' if request.endpoint in ('manager.food', 'manager.new_food') }}">Food &amp; Drinks</a>
-    <a href="{{ url_for('manager.packages') }}" class="day-pill {{ 'active' if request.endpoint in ('manager.packages', 'manager.new_package') }}">Packages</a>
+    <a href="{{ url_for('manager.food') }}" class="day-pill {{ 'active' if request.endpoint in ('manager.food', 'manager.new_food', 'manager.edit_food') }}">Food &amp; Drinks</a>
+    <a href="{{ url_for('manager.packages') }}" class="day-pill {{ 'active' if request.endpoint in ('manager.packages', 'manager.new_package', 'manager.edit_package') }}">Packages</a>
     <a href="{{ url_for('manager.prices') }}" class="day-pill {{ 'active' if request.endpoint == 'manager.prices' }}">Ticket Prices</a>
     <a href="{{ url_for('manager.all_bookings') }}" class="day-pill {{ 'active' if request.endpoint == 'manager.all_bookings' }}">Bookings</a>
 </div>

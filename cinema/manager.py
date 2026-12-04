@@ -111,15 +111,30 @@ def movies():
     )
 
 
+def _detect_image_mime(data: bytes):
+    """Detect image MIME type from file magic bytes rather than untrusted headers."""
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
 def _extract_poster(file_storage):
     if not file_storage or file_storage.filename == "":
         return None, None, None
     data = file_storage.read()
+    if not data:
+        return None, None, "Uploaded poster file is empty."
     if len(data) > model.Movie.MAX_POSTER_SIZE:
         return None, None, f"Poster exceeds max size ({model.Movie.MAX_POSTER_SIZE // (1024 * 1024)} MB)."
-    mime = file_storage.content_type or "image/jpeg"
-    if not mime.startswith("image/"):
-        return None, None, "Uploaded poster must be an image file."
+    mime = _detect_image_mime(data)
+    if not mime:
+        return None, None, "Uploaded poster must be a valid JPEG, PNG, GIF, or WebP image."
     return data, mime, None
 
 
@@ -375,32 +390,58 @@ def food():
     return render_template("manager/food.html", items=items)
 
 
+def _parse_food_form():
+    name = request.form.get("name", "").strip()
+    description = request.form.get("description", "").strip()
+    category = request.form.get("category", "food").strip()
+    price = request.form.get("price", type=float)
+    if not name or category not in ("food", "drink") or price is None or price <= 0:
+        return None
+    return {
+        "name": name,
+        "description": description,
+        "category": category,
+        "price": round(price, 2),
+    }
+
+
 @bp.route("/food/new", methods=["GET", "POST"])
 @manager_required
 def new_food():
     if request.method == "POST":
-        name = request.form.get("name", "").strip()
-        description = request.form.get("description", "").strip()
-        category = request.form.get("category", "food").strip()
-        price = request.form.get("price", type=float)
-
-        if not name or category not in ("food", "drink") or price is None or price <= 0:
+        parsed = _parse_food_form()
+        if not parsed:
             flash("Please provide a valid name, category (food or drink), and positive price.")
-            return render_template("manager/food_form.html")
+            return render_template("manager/food_form.html", item=None)
 
-        item = model.FoodItem(
-            name=name,
-            description=description,
-            category=category,
-            price=round(price, 2),
-            is_active=True,
-        )
+        item = model.FoodItem(**parsed, is_active=True)
         db.session.add(item)
         db.session.commit()
         flash(f"Added '{item.name}' to menu.")
         return redirect(url_for("manager.food"))
 
-    return render_template("manager/food_form.html")
+    return render_template("manager/food_form.html", item=None)
+
+
+@bp.route("/food/<int:item_id>/edit", methods=["GET", "POST"])
+@manager_required
+def edit_food(item_id):
+    item = db.get_or_404(model.FoodItem, item_id)
+    if request.method == "POST":
+        parsed = _parse_food_form()
+        if not parsed:
+            flash("Please provide a valid name, category (food or drink), and positive price.")
+            return render_template("manager/food_form.html", item=item)
+
+        item.name = parsed["name"]
+        item.description = parsed["description"]
+        item.category = parsed["category"]
+        item.price = parsed["price"]
+        db.session.commit()
+        flash(f"Updated '{item.name}'.")
+        return redirect(url_for("manager.food"))
+
+    return render_template("manager/food_form.html", item=item)
 
 
 @bp.route("/food/<int:item_id>/toggle", methods=["POST"])
@@ -423,58 +464,106 @@ def packages():
     return render_template("manager/packages.html", packages=pkgs)
 
 
+def _package_food_choices(pkg=None):
+    existing_ids = {pi.food_item_id for pi in pkg.items} if pkg else set()
+    clause = model.FoodItem.is_active.is_(True)
+    if existing_ids:
+        clause = or_(clause, model.FoodItem.id.in_(existing_ids))
+    return db.session.execute(
+        db.select(model.FoodItem)
+        .where(clause)
+        .order_by(model.FoodItem.is_active.desc(), model.FoodItem.category, model.FoodItem.name)
+    ).scalars().all()
+
+
+def _parse_package_form(food_choices):
+    name = request.form.get("name", "").strip()
+    description = request.form.get("description", "").strip()
+    num_tickets = request.form.get("num_tickets", default=0, type=int)
+    price = request.form.get("price", type=float)
+
+    if not name or num_tickets is None or num_tickets < 0 or price is None or price <= 0:
+        return None, "Please enter a package name, non-negative number of tickets, and positive price."
+
+    chosen_items = []
+    for fi in food_choices:
+        qty = request.form.get(f"qty_{fi.id}", default=0, type=int)
+        if qty and qty > 0:
+            chosen_items.append((fi, qty))
+
+    if num_tickets == 0 and not chosen_items:
+        return None, "A package must include at least 1 ticket or 1 food/drink item."
+
+    return {
+        "name": name,
+        "description": description,
+        "num_tickets": num_tickets,
+        "price": round(price, 2),
+        "chosen_items": chosen_items,
+    }, None
+
+
 @bp.route("/packages/new", methods=["GET", "POST"])
 @manager_required
 def new_package():
-    active_food = db.session.execute(
-        db.select(model.FoodItem)
-        .where(model.FoodItem.is_active.is_(True))
-        .order_by(model.FoodItem.category, model.FoodItem.name)
-    ).scalars().all()
+    food_choices = _package_food_choices()
 
     if request.method == "POST":
-        name = request.form.get("name", "").strip()
-        description = request.form.get("description", "").strip()
-        num_tickets = request.form.get("num_tickets", default=0, type=int)
-        price = request.form.get("price", type=float)
-
-        if not name or num_tickets is None or num_tickets < 0 or price is None or price <= 0:
-            flash("Please enter a package name, non-negative number of tickets, and positive price.")
-            return render_template("manager/package_form.html", food_items=active_food)
-
-        chosen_items = []
-        for fi in active_food:
-            qty = request.form.get(f"qty_{fi.id}", default=0, type=int)
-            if qty and qty > 0:
-                chosen_items.append((fi, qty))
-
-        if num_tickets == 0 and not chosen_items:
-            flash("A package must include at least 1 ticket or 1 food/drink item.")
-            return render_template("manager/package_form.html", food_items=active_food)
+        parsed, err = _parse_package_form(food_choices)
+        if err:
+            flash(err)
+            return render_template("manager/package_form.html", pkg=None, food_items=food_choices, qty_map={})
 
         pkg = model.Package(
-            name=name,
-            description=description,
-            num_tickets=num_tickets,
-            price=round(price, 2),
+            name=parsed["name"],
+            description=parsed["description"],
+            num_tickets=parsed["num_tickets"],
+            price=parsed["price"],
             is_active=True,
         )
         db.session.add(pkg)
 
-        for fi, qty in chosen_items:
-            db.session.add(
-                model.PackageFoodItem(
-                    package=pkg,
-                    food_item=fi,
-                    quantity=qty,
-                )
-            )
+        for fi, qty in parsed["chosen_items"]:
+            db.session.add(model.PackageFoodItem(package=pkg, food_item=fi, quantity=qty))
 
         db.session.commit()
-        flash(f"Package '{pkg.name}' created ({pkg.num_tickets} ticket(s), {len(chosen_items)} food item(s)).")
+        flash(
+            f"Package '{pkg.name}' created ({pkg.num_tickets} ticket(s), "
+            f"{len(parsed['chosen_items'])} food item(s))."
+        )
         return redirect(url_for("manager.packages"))
 
-    return render_template("manager/package_form.html", food_items=active_food)
+    return render_template("manager/package_form.html", pkg=None, food_items=food_choices, qty_map={})
+
+
+@bp.route("/packages/<int:pkg_id>/edit", methods=["GET", "POST"])
+@manager_required
+def edit_package(pkg_id):
+    pkg = db.get_or_404(model.Package, pkg_id)
+    food_choices = _package_food_choices(pkg)
+    qty_map = {pi.food_item_id: pi.quantity for pi in pkg.items}
+
+    if request.method == "POST":
+        parsed, err = _parse_package_form(food_choices)
+        if err:
+            flash(err)
+            return render_template("manager/package_form.html", pkg=pkg, food_items=food_choices, qty_map=qty_map)
+
+        pkg.name = parsed["name"]
+        pkg.description = parsed["description"]
+        pkg.num_tickets = parsed["num_tickets"]
+        pkg.price = parsed["price"]
+        pkg.items.clear()
+        db.session.flush()
+
+        for fi, qty in parsed["chosen_items"]:
+            db.session.add(model.PackageFoodItem(package=pkg, food_item=fi, quantity=qty))
+
+        db.session.commit()
+        flash(f"Package '{pkg.name}' updated.")
+        return redirect(url_for("manager.packages"))
+
+    return render_template("manager/package_form.html", pkg=pkg, food_items=food_choices, qty_map=qty_map)
 
 
 @bp.route("/packages/<int:pkg_id>/toggle", methods=["POST"])
